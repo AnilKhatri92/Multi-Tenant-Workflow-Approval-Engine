@@ -1,0 +1,49 @@
+package com.flowforge.tenant;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
+import java.sql.SQLException;
+import java.util.UUID;
+import javax.sql.DataSource;
+import org.hibernate.Session;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.orm.jpa.JpaTransactionManager;
+import org.springframework.orm.jpa.vendor.HibernateJpaDialect;
+import org.springframework.transaction.TransactionDefinition;
+
+@Configuration(proxyBeanMethods = false)
+class TenantPersistenceConfig {
+    @Bean
+    JpaTransactionManager transactionManager(EntityManagerFactory factory, DataSource dataSource) {
+        JpaTransactionManager manager = new JpaTransactionManager(factory) {
+            @Override
+            public void afterPropertiesSet() {
+                super.afterPropertiesSet();
+                // The factory's default dialect is discovered during initialization.
+                setJpaDialect(new TenantHibernateDialect());
+            }
+        };
+        manager.setDataSource(dataSource);
+        return manager;
+    }
+
+    private static final class TenantHibernateDialect extends HibernateJpaDialect {
+        @Override
+        public Object beginTransaction(EntityManager entityManager, TransactionDefinition definition)
+                throws SQLException {
+            UUID tenantId = TenantContext.requireTenantId();
+            Object transactionData = super.beginTransaction(entityManager, definition);
+            Session session = entityManager.unwrap(Session.class);
+            session.doWork(connection -> {
+                try (var statement = connection.prepareStatement(
+                        "select pg_catalog.set_config('app.current_tenant_id', ?, true)")) {
+                    statement.setString(1, tenantId.toString());
+                    statement.execute();
+                }
+            });
+            session.enableFilter(TenantScopedEntity.FILTER).setParameter("tenantId", tenantId);
+            return transactionData;
+        }
+    }
+}

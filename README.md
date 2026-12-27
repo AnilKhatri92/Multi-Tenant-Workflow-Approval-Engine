@@ -1,9 +1,48 @@
 # FlowForge
 
-FlowForge is a multi-tenant workflow and approval engine. This repository contains
-**Phase 1: design and database schema**. The application entry point is buildable;
-runtime configuration, tenant context, authentication and container setup belong
-to Phase 2. There are no HTTP endpoints in Phase 1.
+FlowForge is a multi-tenant workflow and approval engine. Phases 1 and 2 provide
+the schema, tenant isolation, authentication, and local runtime. Workflow
+definition and execution APIs are not yet implemented.
+
+## Run locally
+
+Set the following environment variables (or put them in an untracked Compose
+`.env` file), then run `docker compose up --build`:
+
+- `FLOWFORGE_POSTGRES_PASSWORD`, `FLOWFORGE_MIGRATION_PASSWORD`, and
+  `FLOWFORGE_DB_PASSWORD`: distinct PostgreSQL credentials for bootstrap, Flyway,
+  and the API.
+- `FLOWFORGE_JWT_SECRET_BASE64`: Base64 encoding of at least 32 cryptographically
+  random bytes for the Compose stack's HS256 mode.
+- Optional `FLOWFORGE_CORS_ORIGINS`: comma-separated exact HTTP(S) origins.
+  Cross-origin access is disabled by default.
+
+The app binds to `http://localhost:8080`. PostgreSQL and Redis ports aren't
+published. PostgreSQL role initialization runs only when the data volume is new;
+rotate existing role passwords in PostgreSQL when changing their configured values.
+
+For a standalone deployment, configure `FLOWFORGE_DB_URL`, credentials, and the
+Redis connection. Provision the runtime and migration roles before starting the
+app. To use RS256, set `FLOWFORGE_JWT_ALGORITHM=RS256`,
+`FLOWFORGE_JWT_PUBLIC_KEY=file:/path/to/public.pem` (X.509), and
+`FLOWFORGE_JWT_PRIVATE_KEY=file:/path/to/private.pem` (PKCS#8). Separate deployments
+should configure distinct `FLOWFORGE_JWT_ISSUER` and signing keys. JWT lifetime
+defaults to 900 seconds.
+
+## Authentication API
+
+Send JSON with `Content-Type: application/json`, without an Authorization
+header, to either endpoint:
+
+| Endpoint | Body fields | Result |
+| --- | --- | --- |
+| `POST /api/v1/auth/register` | `slug`, `tenantName`, `displayName`, `email`, `password` | 201; creates the tenant, four roles, and first tenant admin in one transaction |
+| `POST /api/v1/auth/login` | `tenantId`, `email`, `password` | 200; authenticates an enabled user in the specified tenant |
+
+Both return `accessToken`, `tokenType`, `expiresIn` (seconds), `tenantId`, and
+`userId`. Retain the registration response's tenant UUID for login. Send
+`Authorization: Bearer <accessToken>` on authenticated routes. Swagger UI is at
+`/swagger-ui/index.html`.
 
 ## Package structure
 
@@ -73,10 +112,11 @@ dependencies outside that BOM.
 
 Use separate Flyway and API database roles. The API role must not own the schema
 or tables, inherit ownership privileges, or have `SUPERUSER` or `BYPASSRLS`.
-Give it only required DML privileges, including only SELECT and INSERT on
-`audit_logs`. Phase 2 will configure Hibernate schema validation and set the RLS
-context on the exact transactional connection, before any tenant data access.
-Use a bound parameter with `set_config('app.current_tenant_id', ..., true)`, the
+Flyway's V3 grants the required DML privileges, including only SELECT and INSERT
+on `audit_logs`. Hibernate validates the mapped schema on startup. Its JPA
+transaction dialect sets the RLS context on the transactional connection before
+tenant data access, using a bound parameter with
+`set_config('app.current_tenant_id', ..., true)`, the
 transaction-local equivalent of `SET LOCAL`. Never use a session-wide setting
 on a pooled connection. A missing or reset setting exposes no rows.
 

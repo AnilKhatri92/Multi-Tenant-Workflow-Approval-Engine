@@ -1,0 +1,46 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: flowforge
+      POSTGRES_PASSWORD: ${FLOWFORGE_POSTGRES_PASSWORD:?Set a database bootstrap password}
+      FLOWFORGE_DB_PASSWORD: ${FLOWFORGE_DB_PASSWORD:?Set the app database password}
+      FLOWFORGE_MIGRATION_PASSWORD: ${FLOWFORGE_MIGRATION_PASSWORD:?Set the Flyway database password}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "flowforge"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  redis:
+    image: redis:7
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  app:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      FLOWFORGE_DB_URL: jdbc:postgresql://postgres:5432/flowforge
+      FLOWFORGE_DB_PASSWORD: ${FLOWFORGE_DB_PASSWORD:?Set the app database password}
+      FLOWFORGE_MIGRATION_PASSWORD: ${FLOWFORGE_MIGRATION_PASSWORD:?Set the Flyway database password}
+      FLOWFORGE_REDIS_HOST: redis
+      FLOWFORGE_JWT_SECRET_BASE64: ${FLOWFORGE_JWT_SECRET_BASE64:?Set a Base64-encoded random key}
+      FLOWFORGE_CORS_ORIGINS: ${FLOWFORGE_CORS_ORIGINS:-}
+    ports:
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  postgres-data:
+  redis-data:

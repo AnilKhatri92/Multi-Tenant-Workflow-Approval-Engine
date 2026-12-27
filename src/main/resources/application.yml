@@ -1,0 +1,53 @@
+spring:
+  application:
+    name: flowforge
+  datasource:
+    url: ${FLOWFORGE_DB_URL:jdbc:postgresql://localhost:5432/flowforge}
+    username: ${FLOWFORGE_DB_USER:flowforge_app}
+    password: ${FLOWFORGE_DB_PASSWORD}
+  flyway:
+    url: ${FLOWFORGE_DB_URL:jdbc:postgresql://localhost:5432/flowforge}
+    user: ${FLOWFORGE_MIGRATION_USER:flowforge_migrator}
+    password: ${FLOWFORGE_MIGRATION_PASSWORD}
+    placeholders:
+      appRole: ${FLOWFORGE_DB_USER:flowforge_app}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  data:
+    redis:
+      host: ${FLOWFORGE_REDIS_HOST:localhost}
+      port: ${FLOWFORGE_REDIS_PORT:6379}
+      password: ${FLOWFORGE_REDIS_PASSWORD:}
+      timeout: 2s
+server:
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db,redis
+flowforge:
+  cors:
+    origins: ${FLOWFORGE_CORS_ORIGINS:}
+  jwt:
+    algorithm: ${FLOWFORGE_JWT_ALGORITHM:HS256}
+    issuer: ${FLOWFORGE_JWT_ISSUER:flowforge}
+    audience: ${FLOWFORGE_JWT_AUDIENCE:flowforge-api}
+    lifetime-seconds: ${FLOWFORGE_JWT_LIFETIME_SECONDS:900}
+    secret-base64: ${FLOWFORGE_JWT_SECRET_BASE64:}
+    public-key: ${FLOWFORGE_JWT_PUBLIC_KEY:}
+    private-key: ${FLOWFORGE_JWT_PRIVATE_KEY:}
