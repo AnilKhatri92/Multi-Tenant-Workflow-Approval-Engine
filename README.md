@@ -4,6 +4,9 @@ FlowForge is a multi-tenant workflow and approval engine with tenant isolation,
 versioned workflows, conditional approvals, idempotent writes, and append-only
 audit history.
 
+[Visual architecture guide](docs/architecture.md) — tenancy, workflow routing,
+concurrent approvals, and auditability at a glance.
+
 ## Run locally
 
 Set the following environment variables (or put them in an untracked Compose

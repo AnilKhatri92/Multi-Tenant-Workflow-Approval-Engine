@@ -1,0 +1,20 @@
+sequenceDiagram
+    actor Employee
+    participant Engine as ExecutionService
+    participant Rules as WorkflowRouting
+    participant DB as PostgreSQL
+    actor Director as Finance Director
+    Employee->>Engine: Submit expense payload
+    Engine->>Rules: Plan ordered steps for pinned workflow version
+    Rules->>DB: Load steps and condition_json
+    DB-->>Rules: Rule for amount GT 50000
+    Rules->>Rules: Evaluate rule against payload
+    Rules-->>Engine: Ordered steps with match results
+    alt "Expense > 50,000"
+        Engine->>DB: Create PENDING task for configured approver
+        Director->>Engine: APPROVE assigned task
+        Engine->>DB: Resolve task and advance
+    else "Expense ≤ 50,000"
+        Engine->>DB: Record resolved SKIPPED task and audit event
+    end
+    Note over Engine,DB: Continue to next eligible step or approve if exhausted

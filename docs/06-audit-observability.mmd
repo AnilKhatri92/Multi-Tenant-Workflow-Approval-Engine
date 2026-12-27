@@ -1,0 +1,13 @@
+flowchart TB
+    Request["Authenticated request"]
+    Request --> MDC["MDC: traceId + tenantId"]
+    Request --> Change["Workflow mutation"]
+    Change --> Snap["Capture before_state / after_state as jsonb"]
+    Snap --> Audit[("Append audit_logs row in the same transaction")]
+    Mutation["UPDATE / DELETE / TRUNCATE"] --> Trigger["PostgreSQL triggers reject mutation"]
+    Audit --- Trigger
+    MDC -->|"trace_id and tenant_id on row"| Audit
+    MDC --> Logs["JSON logs"]
+    MDC --> Response["X-Trace-Id response header"]
+    Runtime["Application runtime"] --> Actuator["Spring Boot Actuator"]
+    Actuator -->|"Metrics scrape"| Prometheus["Prometheus"]

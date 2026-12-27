@@ -1,0 +1,15 @@
+flowchart LR
+    Client["Client / Swagger UI"]
+    Edge["API Gateway / Nginx<br/>Optional production ingress"]
+    Client -.-> Edge
+    Edge -.-> JWT
+    Client -->|"Direct in local Compose"| JWT
+    subgraph App["Docker · Java 21 · Spring Boot 3.4.x modular monolith"]
+        JWT["JWT authentication filter<br/>Spring Security BearerTokenAuthenticationFilter"]
+        TenantFilter["TenantFilter"]
+        Modules["tenant · auth · workflow · request<br/>audit · notification · common"]
+        JWT --> TenantFilter --> Modules
+    end
+    Modules --> PG[("PostgreSQL 16<br/>RLS · Flyway · durable receipts and locks")]
+    Modules --> Redis[("Redis 7<br/>Workflow cache · idempotency replay")]
+    Modules --> Obs["Observability<br/>Actuator · Prometheus · JSON logs"]

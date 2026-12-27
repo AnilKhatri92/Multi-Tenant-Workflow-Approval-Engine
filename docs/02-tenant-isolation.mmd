@@ -1,0 +1,18 @@
+flowchart LR
+    subgraph Identity["Identity"]
+        JWT["Verified JWT<br/>tenant_id claim"]
+    end
+    subgraph App["Application scope"]
+        TF["TenantFilter"]
+        TC["TenantContext<br/>ThreadLocal cleared after request"]
+        HF["Hibernate @Filter<br/>tenant_id = :tenantId"]
+        TF --> TC --> HF
+    end
+    subgraph DB["Database scope"]
+        Local["SET LOCAL app.current_tenant_id<br/>via set_config with is_local = true"]
+        RLS["PostgreSQL RLS<br/>Read and write policies"]
+        Local --> RLS
+    end
+    JWT --> TF
+    TC -->|"Bind at transaction start"| Local
+    HF -->|"Tenant-filtered ORM queries"| RLS

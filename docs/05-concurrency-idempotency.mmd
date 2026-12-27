@@ -1,0 +1,33 @@
+sequenceDiagram
+    actor A as Client A
+    actor B as Client B
+    participant API as FlowForge API
+    participant Cache as Redis 7
+    participant DB as PostgreSQL 16
+    par Request A
+        A->>API: APPROVE task T, version v, key A
+    and Request B
+        B->>API: APPROVE task T, version v, key B
+    end
+    API->>Cache: Look up successful receipts for keys A and B
+    Cache-->>API: Cache misses
+    API->>DB: Separate transactions acquire per-key advisory locks
+    DB-->>API: No durable receipts, both read task at version v
+    API->>DB: A flushes @Version update, v to v+1
+    API->>DB: A commits change, audit and receipt
+    DB-->>API: A committed
+    API->>Cache: Cache committed receipt for key A
+    API-->>A: 200 OK
+    API->>DB: B flushes update expecting version v
+    DB-->>API: Zero rows updated, roll back B
+    Note right of API: OptimisticLockingFailureException or JPA equivalent
+    API-->>B: 409 ProblemDetail
+    A->>API: Retry same key A and original payload
+    API->>Cache: Look up matching receipt
+    alt Redis hit
+        Cache-->>API: Stored successful response
+    else Redis miss or unavailable
+        API->>DB: Retrieve durable receipt under per-key lock
+        DB-->>API: Stored successful response
+    end
+    API-->>A: Replay original 200 without mutation

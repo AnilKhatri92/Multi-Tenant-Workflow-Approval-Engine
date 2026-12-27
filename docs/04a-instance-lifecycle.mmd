@@ -1,0 +1,13 @@
+stateDiagram-v2
+    [*] --> DRAFT
+    DRAFT --> SUBMITTED: submit
+    DRAFT --> CANCELLED: cancel
+    SUBMITTED --> CANCELLED: cancel
+    SUBMITTED --> IN_REVIEW: start routing
+    IN_REVIEW --> APPROVED: no steps remain
+    IN_REVIEW --> REJECTED: reject
+    IN_REVIEW --> RETURNED: return
+    APPROVED --> [*]
+    REJECTED --> [*]
+    RETURNED --> [*]
+    CANCELLED --> [*]

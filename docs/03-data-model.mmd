@@ -1,0 +1,83 @@
+erDiagram
+    tenants ||--o{ users : scopes
+    tenants ||--o{ roles : scopes
+    tenants ||--o{ workflow_definitions : scopes
+    tenants ||--o{ audit_logs : scopes
+    users ||--o{ user_roles : membership
+    roles ||--o{ user_roles : grants
+    users ||..o{ workflow_definitions : creates
+    workflow_definitions ||..o{ workflow_steps : orders
+    users ||..o{ workflow_steps : approves
+    users |o..o{ workflow_steps : escalation
+    workflow_definitions ||..o{ workflow_instances : pins
+    users ||..o{ workflow_instances : requests
+    workflow_instances ||..o{ approval_tasks : tracks
+    workflow_steps ||..o{ approval_tasks : instantiates
+    users ||..o{ approval_tasks : assigned
+    users |o..o{ approval_tasks : delegates
+    users |o..o{ audit_logs : acts
+    tenants {
+        uuid id PK
+        varchar slug UK
+    }
+    users {
+        uuid tenant_id PK, FK
+        uuid id PK
+        varchar email
+    }
+    roles {
+        uuid tenant_id PK, FK
+        uuid id PK
+        varchar name
+    }
+    user_roles {
+        uuid tenant_id PK, FK
+        uuid user_id PK, FK
+        uuid role_id PK, FK
+    }
+    workflow_definitions {
+        uuid tenant_id PK, FK
+        uuid id PK
+        uuid created_by FK
+        varchar workflow_key
+        integer version_number
+        varchar status
+    }
+    workflow_steps {
+        uuid tenant_id PK, FK
+        uuid id PK
+        uuid workflow_definition_id FK
+        uuid approver_id FK
+        uuid escalation_approver_id FK
+        integer step_order
+        jsonb condition_json
+    }
+    workflow_instances {
+        uuid tenant_id PK, FK
+        uuid id PK
+        uuid workflow_definition_id FK
+        uuid requester_id FK
+        varchar status
+        jsonb payload
+        bigint version
+    }
+    approval_tasks {
+        uuid tenant_id PK, FK
+        uuid id PK
+        uuid workflow_instance_id FK
+        uuid workflow_definition_id FK "Part of both workflow FKs"
+        uuid workflow_step_id FK
+        uuid assignee_id FK
+        uuid delegated_by_id FK
+        varchar status
+        bigint version
+    }
+    audit_logs {
+        uuid tenant_id PK, FK
+        uuid id PK
+        uuid actor_id FK
+        uuid entity_id "Polymorphic reference, not an FK"
+        varchar trace_id
+        jsonb before_state
+        jsonb after_state
+    }
