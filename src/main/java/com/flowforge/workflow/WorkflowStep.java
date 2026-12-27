@@ -10,7 +10,6 @@ import jakarta.persistence.Table;
 import java.io.Serializable;
 import java.time.Instant;
 import java.util.UUID;
-import lombok.Getter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -18,7 +17,6 @@ import org.hibernate.type.SqlTypes;
  * Stores one ordered step within a definition version, including its JSONB condition and SLA.
  */
 @Entity
-@Getter
 @Table(name = "workflow_steps")
 @IdClass(WorkflowStep.Key.class)
 class WorkflowStep extends TenantScopedEntity {
@@ -67,6 +65,46 @@ class WorkflowStep extends TenantScopedEntity {
         this.escalationApproverId = input.escalationApproverId();
         this.createdAt = now;
         this.updatedAt = now;
+    }
+
+    public UUID getId() {
+        return id;
+    }
+
+    public UUID getWorkflowDefinitionId() {
+        return workflowDefinitionId;
+    }
+
+    public int getStepOrder() {
+        return stepOrder;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public UUID getApproverId() {
+        return approverId;
+    }
+
+    public JsonNode getCondition() {
+        return condition;
+    }
+
+    public Integer getSlaHours() {
+        return slaHours;
+    }
+
+    public UUID getEscalationApproverId() {
+        return escalationApproverId;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
     }
 
     /**

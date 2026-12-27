@@ -6,7 +6,6 @@ import jakarta.persistence.*;
 import java.io.Serializable;
 import java.time.Instant;
 import java.util.UUID;
-import lombok.Getter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -15,7 +14,6 @@ import org.hibernate.type.SqlTypes;
  * optimistic writes; explicit transitions set submission and completion timestamps.
  */
 @Entity
-@Getter
 @Table(name = "workflow_instances")
 @IdClass(WorkflowInstance.Key.class)
 class WorkflowInstance extends TenantScopedEntity {
@@ -86,6 +84,46 @@ class WorkflowInstance extends TenantScopedEntity {
             case APPROVED, REJECTED, RETURNED, CANCELLED -> completedAt = now;
             default -> { }
         }
+    }
+
+    public UUID getId() {
+        return id;
+    }
+
+    public UUID getWorkflowDefinitionId() {
+        return workflowDefinitionId;
+    }
+
+    public UUID getRequesterId() {
+        return requesterId;
+    }
+
+    public InstanceStatus getStatus() {
+        return status;
+    }
+
+    public JsonNode getPayload() {
+        return payload;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
+    public Instant getSubmittedAt() {
+        return submittedAt;
+    }
+
+    public Instant getCompletedAt() {
+        return completedAt;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
     }
 
     /**

@@ -11,13 +11,11 @@ import jakarta.persistence.Table;
 import java.io.Serializable;
 import java.time.Instant;
 import java.util.UUID;
-import lombok.Getter;
 
 /**
  * Stores one tenant-local version of a workflow family, including its publication state.
  */
 @Entity
-@Getter
 @Table(name = "workflow_definitions")
 @IdClass(WorkflowDefinition.Key.class)
 class WorkflowDefinition extends TenantScopedEntity {
@@ -81,6 +79,46 @@ class WorkflowDefinition extends TenantScopedEntity {
     void archive(Instant now) {
         status = WorkflowStatus.ARCHIVED;
         updatedAt = now;
+    }
+
+    public UUID getId() {
+        return id;
+    }
+
+    public String getWorkflowKey() {
+        return workflowKey;
+    }
+
+    public int getVersionNumber() {
+        return versionNumber;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public WorkflowStatus getStatus() {
+        return status;
+    }
+
+    public UUID getCreatedBy() {
+        return createdBy;
+    }
+
+    public Instant getPublishedAt() {
+        return publishedAt;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
     }
 
     /**

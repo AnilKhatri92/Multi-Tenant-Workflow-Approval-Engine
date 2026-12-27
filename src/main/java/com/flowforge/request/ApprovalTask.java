@@ -5,14 +5,12 @@ import jakarta.persistence.*;
 import java.io.Serializable;
 import java.time.Instant;
 import java.util.UUID;
-import lombok.Getter;
 
 /**
  * Tenant-scoped approval attempt for one step of a pinned instance. The JPA version is exposed
  * as the expected version for task actions.
  */
 @Entity
-@Getter
 @Table(name = "approval_tasks")
 @IdClass(ApprovalTask.Key.class)
 class ApprovalTask extends TenantScopedEntity {
@@ -114,6 +112,62 @@ class ApprovalTask extends TenantScopedEntity {
         if (status != TaskStatus.PENDING) {
             throw new InvalidStateTransitionException("Task is already " + status);
         }
+    }
+
+    public UUID getId() {
+        return id;
+    }
+
+    public UUID getWorkflowInstanceId() {
+        return workflowInstanceId;
+    }
+
+    public UUID getWorkflowDefinitionId() {
+        return workflowDefinitionId;
+    }
+
+    public UUID getWorkflowStepId() {
+        return workflowStepId;
+    }
+
+    public int getAttemptNumber() {
+        return attemptNumber;
+    }
+
+    public UUID getAssigneeId() {
+        return assigneeId;
+    }
+
+    public UUID getDelegatedById() {
+        return delegatedById;
+    }
+
+    public Instant getDelegatedAt() {
+        return delegatedAt;
+    }
+
+    public TaskStatus getStatus() {
+        return status;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
+    public Instant getDueAt() {
+        return dueAt;
+    }
+
+    public Instant getResolvedAt() {
+        return resolvedAt;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
     }
 
     /**
