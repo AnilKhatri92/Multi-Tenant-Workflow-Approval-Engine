@@ -9,6 +9,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Appends tenant-scoped execution history with before and after JSONB snapshots.
+ * The database computes a linked digest and protects the table against ordinary mutation.
+ */
 @Service
 public class AuditWriter {
     private final JdbcTemplate jdbc;
@@ -17,6 +21,18 @@ public class AuditWriter {
         this.jdbc = jdbc;
     }
 
+    /**
+     * Serializes appends for the active tenant and writes the next chained entry in the caller's
+     * transaction, so rolling back the business write also removes the audit entry.
+     *
+     * @param actor actor ID and remote-address metadata
+     * @param type category of the audited resource
+     * @param entityId identifier of the audited resource
+     * @param action recorded action or resulting status
+     * @param before previous snapshot, or null if absent
+     * @param after resulting snapshot, or null if absent
+     * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is active
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public void append(Actor actor, EntityType type, UUID entityId, String action,
             JsonNode before, JsonNode after) {
@@ -52,7 +68,21 @@ public class AuditWriter {
         return state == null ? null : state.toString();
     }
 
-    public enum EntityType { WORKFLOW_INSTANCE, APPROVAL_TASK }
+    /**
+     * Execution resource categories recorded in audit entries.
+     */
+    public enum EntityType {
+        /** Instance creation or lifecycle transition. */
+        WORKFLOW_INSTANCE,
+        /** Task assignment, delegation, routing, or resolution. */
+        APPROVAL_TASK
+    }
 
+    /**
+     * Actor metadata supplied with an audited operation.
+     *
+     * @param id tenant user ID, or null when absent
+     * @param ipAddress remote address stored as PostgreSQL inet, or null when absent
+     */
     public record Actor(UUID id, String ipAddress) {}
 }

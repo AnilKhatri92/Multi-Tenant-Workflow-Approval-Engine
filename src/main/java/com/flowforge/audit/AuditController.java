@@ -20,6 +20,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * Exposes tenant-scoped audit reads and integrity checks to callers with a bearer token
+ * and the {@code AUDITOR} role; other authenticated roles receive HTTP 403.
+ */
 @RestController
 @RequestMapping("/api/v1/audit-logs")
 @PreAuthorize("hasRole('AUDITOR')")
@@ -33,6 +37,14 @@ class AuditController {
         this.json = json;
     }
 
+    /**
+     * Lists audit entries in sequence order using a read-only transaction.
+     * Invalid cursor or limit values yield HTTP 400.
+     *
+     * @param after exclusive lower bound on the sequence number
+     * @param limit maximum entries to return
+     * @return HTTP 200 with the matching audit entries
+     */
     @GetMapping
     @Transactional(readOnly = true)
     public List<Entry> list(@RequestParam(defaultValue = "0") @Min(0) long after,
@@ -50,6 +62,12 @@ class AuditController {
                 row.getObject("created_at", OffsetDateTime.class)), TenantContext.requireTenantId(), after, limit);
     }
 
+    /**
+     * Checks sequence continuity, previous links, and recomputed digests in the current tenant.
+     * It does not compare against any external checkpoint.
+     *
+     * @return HTTP 200 with the entry count and first invalid sequence, if any
+     */
     @GetMapping("/integrity")
     @Transactional(readOnly = true)
     public Integrity verify() {
@@ -77,9 +95,32 @@ class AuditController {
         }
     }
 
+    /**
+     * Persisted audit entry returned by the read API.
+     *
+     * @param id entry ID
+     * @param sequenceNumber tenant-local sequence number
+     * @param actorId acting user, or null if absent
+     * @param entityType resource category
+     * @param entityId audited resource ID
+     * @param action recorded change
+     * @param beforeState previous JSON snapshot, or null
+     * @param afterState resulting JSON snapshot, or null
+     * @param ipAddress remote IP address, or null
+     * @param traceId request trace ID, or null
+     * @param previousHash previous digest in hexadecimal, or null for the first entry
+     * @param entryHash entry digest in hexadecimal
+     * @param createdAt entry timestamp
+     */
     record Entry(UUID id, long sequenceNumber, UUID actorId, String entityType, UUID entityId,
             String action, JsonNode beforeState, JsonNode afterState, String ipAddress, String traceId,
             String previousHash, String entryHash, OffsetDateTime createdAt) {}
 
+    /**
+     * Result of verifying the stored tenant audit chain.
+     *
+     * @param entryCount number of entries checked
+     * @param firstInvalidSequence lowest invalid sequence, or null if none was found
+     */
     record Integrity(long entryCount, Long firstInvalidSequence) {}
 }

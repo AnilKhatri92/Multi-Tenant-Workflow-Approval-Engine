@@ -10,6 +10,10 @@ import lombok.Getter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+/**
+ * Tenant-scoped request aggregate pinned to one definition version. Its JPA version guards
+ * optimistic writes; explicit transitions set submission and completion timestamps.
+ */
 @Entity
 @Getter
 @Table(name = "workflow_instances")
@@ -57,6 +61,13 @@ class WorkflowInstance extends TenantScopedEntity {
         this.updatedAt = now;
     }
 
+    /**
+     * Applies a permitted transition and sets the corresponding lifecycle timestamps.
+     *
+     * @param target requested next state
+     * @param now timestamp for the transition
+     * @throws InvalidStateTransitionException if the current state cannot move to the target
+     */
     void moveTo(InstanceStatus target, Instant now) {
         boolean valid = switch (status) {
             case DRAFT -> target == InstanceStatus.SUBMITTED || target == InstanceStatus.CANCELLED;
@@ -77,5 +88,11 @@ class WorkflowInstance extends TenantScopedEntity {
         }
     }
 
+    /**
+     * Composite identity of a workflow instance.
+     *
+     * @param tenantId tenant key component
+     * @param id instance key component
+     */
     record Key(UUID tenantId, UUID id) implements Serializable {}
 }

@@ -7,6 +7,10 @@ import java.time.Instant;
 import java.util.UUID;
 import lombok.Getter;
 
+/**
+ * Tenant-scoped approval attempt for one step of a pinned instance. The JPA version is exposed
+ * as the expected version for task actions.
+ */
 @Entity
 @Getter
 @Table(name = "approval_tasks")
@@ -66,6 +70,13 @@ class ApprovalTask extends TenantScopedEntity {
         this.dueAt = dueAt;
     }
 
+    /**
+     * Closes a pending task and sets its resolution timestamp.
+     *
+     * @param target non-pending target status
+     * @param now resolution time
+     * @throws InvalidStateTransitionException if the task is not pending or the target is pending
+     */
     void resolve(TaskStatus target, Instant now) {
         requirePending();
         if (target == TaskStatus.PENDING) {
@@ -76,6 +87,13 @@ class ApprovalTask extends TenantScopedEntity {
         updatedAt = now;
     }
 
+    /**
+     * Changes the assignee without resolving the task or resetting its SLA deadline.
+     *
+     * @param userId replacement assignee ID
+     * @param now delegation time
+     * @throws InvalidStateTransitionException if the task is not pending or already has that assignee
+     */
     void delegate(UUID userId, Instant now) {
         requirePending();
         if (assigneeId.equals(userId)) {
@@ -87,11 +105,22 @@ class ApprovalTask extends TenantScopedEntity {
         updatedAt = now;
     }
 
+    /**
+     * Checks that the task has not been resolved.
+     *
+     * @throws InvalidStateTransitionException if the task is not pending
+     */
     void requirePending() {
         if (status != TaskStatus.PENDING) {
             throw new InvalidStateTransitionException("Task is already " + status);
         }
     }
 
+    /**
+     * Composite identity of an approval task.
+     *
+     * @param tenantId tenant key component
+     * @param id task key component
+     */
     record Key(UUID tenantId, UUID id) implements Serializable {}
 }

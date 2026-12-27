@@ -25,6 +25,10 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+/**
+ * Renders MVC failures as trace-correlated problem details and suppresses internal details
+ * from server-error responses.
+ */
 @RestControllerAdvice
 class ProblemDetailAdvice extends ResponseEntityExceptionHandler {
     private static final Logger LOG = LoggerFactory.getLogger(ProblemDetailAdvice.class);
@@ -90,6 +94,12 @@ class ProblemDetailAdvice extends ResponseEntityExceptionHandler {
         return super.createResponseEntity(problem, output, status, request);
     }
 
+    /**
+     * Maps Spring optimistic locking failures and JPA optimistic lock exceptions to HTTP 409.
+     *
+     * @param request request used to identify the problem instance
+     * @return HTTP 409 problem details
+     */
     @ExceptionHandler({OptimisticLockingFailureException.class, OptimisticLockException.class})
     ResponseEntity<ProblemDetail> optimistic(HttpServletRequest request) {
         return response(HttpStatus.CONFLICT, "The resource has changed", request);

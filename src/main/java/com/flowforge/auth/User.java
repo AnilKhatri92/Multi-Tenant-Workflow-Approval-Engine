@@ -9,6 +9,9 @@ import jakarta.persistence.Table;
 import java.io.Serializable;
 import java.util.UUID;
 
+/**
+ * Stores tenant-scoped identity and password verifier data for authentication.
+ */
 @Entity
 @Table(name = "users")
 @IdClass(User.Key.class)
@@ -30,5 +33,11 @@ class User extends TenantScopedEntity {
 
     protected User() {}
 
+    /**
+     * Composite identity of a user.
+     *
+     * @param tenantId tenant key component
+     * @param id user key component
+     */
     record Key(UUID tenantId, UUID id) implements Serializable {}
 }

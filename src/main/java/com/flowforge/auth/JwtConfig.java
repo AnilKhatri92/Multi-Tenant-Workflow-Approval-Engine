@@ -27,6 +27,10 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
+/**
+ * Configures matching JWT signing and verification algorithms and validates issuer, audience,
+ * identity, expiry, and role claims.
+ */
 @Configuration(proxyBeanMethods = false)
 class JwtConfig {
     @Bean
@@ -111,5 +115,12 @@ class JwtConfig {
         }
     }
 
+    /**
+     * Signing and verification components for the selected algorithm.
+     *
+     * @param algorithm configured JWS algorithm
+     * @param encoder access-token encoder
+     * @param decoder decoder on which token validators are installed
+     */
     record JwtKeys(JwsAlgorithm algorithm, JwtEncoder encoder, NimbusJwtDecoder decoder) {}
 }

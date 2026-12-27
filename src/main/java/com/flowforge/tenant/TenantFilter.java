@@ -13,8 +13,22 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+/**
+ * Binds tenant and user logging context from the authenticated JWT, never from request headers
+ * or the body. It also logs completion and clears the request context on exit.
+ */
 public final class TenantFilter extends OncePerRequestFilter {
     private static final Logger LOG = LoggerFactory.getLogger(TenantFilter.class);
+    /**
+     * Runs the chain and logs completion while tenant and user context are available.
+     * The {@code finally} blocks clear the context even if processing or logging fails.
+     *
+     * @param request incoming servlet request
+     * @param response outgoing servlet response
+     * @param chain downstream filter chain
+     * @throws ServletException if servlet processing fails
+     * @throws IOException if I/O fails during processing
+     */
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
             FilterChain chain) throws ServletException, IOException {

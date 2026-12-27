@@ -12,6 +12,10 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 
+/**
+ * Caches published definition snapshots for 15 minutes. The caller still verifies the version
+ * in PostgreSQL; draft and archived versions use the supplied database read.
+ */
 @Component
 class PublishedWorkflowCache {
     private static final Logger LOG = LoggerFactory.getLogger(PublishedWorkflowCache.class);
@@ -54,6 +58,12 @@ class PublishedWorkflowCache {
         return snapshot;
     }
 
+    /**
+     * Evicts the affected snapshot after the publishing transaction commits.
+     * A failed eviction is logged and the cached entry remains subject to expiry.
+     *
+     * @param event tenant and definition version affected by the change
+     */
     @TransactionalEventListener
     public void evict(Changed event) {
         try {
@@ -67,5 +77,11 @@ class PublishedWorkflowCache {
         return "flowforge:published:v1:" + tenantId + ":" + definitionId;
     }
 
+    /**
+     * Identifies a version whose cache entry may need eviction.
+     *
+     * @param tenantId tenant scope of the cache key
+     * @param definitionId definition version ID
+     */
     record Changed(UUID tenantId, UUID definitionId) {}
 }

@@ -8,6 +8,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
+/**
+ * Provides tenant-scoped task access, including scalar parent lookups used before taking aggregate locks.
+ */
 interface TaskRepository extends JpaRepository<ApprovalTask, ApprovalTask.Key> {
     Optional<ApprovalTask> findByTenantIdAndId(UUID tenantId, UUID id);
 

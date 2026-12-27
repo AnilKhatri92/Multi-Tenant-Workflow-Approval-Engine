@@ -8,9 +8,20 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 
+/**
+ * Creates shared problem details for MVC and security error paths.
+ */
 public final class ApiProblems {
     private ApiProblems() {}
 
+    /**
+     * Creates a problem with the request path, current trace ID, and an empty field-error map.
+     *
+     * @param status HTTP status represented by the problem
+     * @param detail client-facing description
+     * @param request request supplying the instance path
+     * @return the decorated problem details
+     */
     public static ProblemDetail create(HttpStatusCode status, String detail, HttpServletRequest request) {
         var problem = ProblemDetail.forStatusAndDetail(status, detail);
         decorate(problem, request, Map.of());

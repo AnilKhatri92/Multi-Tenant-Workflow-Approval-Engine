@@ -11,6 +11,9 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Component;
 
+/**
+ * Issues signed access tokens containing tenant identity and roles as they exist at issuance.
+ */
 @Component
 class JwtTokenProvider {
     private final JwtEncoder encoder;
@@ -48,5 +51,14 @@ class JwtTokenProvider {
         return new TokenResponse(token, "Bearer", lifetime, tenantId, userId);
     }
 
+    /**
+     * Payload returned by sign-in or registration.
+     *
+     * @param accessToken signed JWT
+     * @param tokenType authorization scheme, Bearer
+     * @param expiresIn configured lifetime in seconds
+     * @param tenantId authenticated tenant ID
+     * @param userId authenticated user ID
+     */
     record TokenResponse(String accessToken, String tokenType, long expiresIn, UUID tenantId, UUID userId) {}
 }

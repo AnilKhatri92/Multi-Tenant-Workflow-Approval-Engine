@@ -24,6 +24,9 @@ import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+/**
+ * Installs stateless bearer authentication, method authorization, CORS, and the request context filters.
+ */
 @Configuration(proxyBeanMethods = false)
 @EnableMethodSecurity
 @SecurityScheme(name = "bearerAuth", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT")

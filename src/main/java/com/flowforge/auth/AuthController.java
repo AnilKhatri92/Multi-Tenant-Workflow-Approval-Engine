@@ -19,6 +19,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+/**
+ * Exposes registration and sign-in for anonymous callers, without a bearer token.
+ */
 @RestController
 @RequestMapping("/api/v1/auth")
 class AuthController {
@@ -28,6 +31,14 @@ class AuthController {
         this.auth = auth;
     }
 
+    /**
+     * Registers a tenant and its first admin. Invalid input yields HTTP 400;
+     * authenticated callers receive HTTP 403.
+     *
+     * @param registration tenant and initial administrator data
+     * @return HTTP 201 with a non-cacheable token
+     * @throws ResponseStatusException with HTTP 409 if the slug is already registered
+     */
     @PostMapping("/register")
     @PreAuthorize("isAnonymous()")
     ResponseEntity<JwtTokenProvider.TokenResponse> register(@Valid @RequestBody Registration registration) {
@@ -39,6 +50,14 @@ class AuthController {
         }
     }
 
+    /**
+     * Authenticates credentials in the selected tenant. Invalid input yields HTTP 400;
+     * authenticated callers receive HTTP 403.
+     *
+     * @param login tenant selector and credentials
+     * @return HTTP 200 with a non-cacheable token
+     * @throws ResponseStatusException with HTTP 401 when credentials are rejected
+     */
     @PostMapping("/login")
     @PreAuthorize("isAnonymous()")
     ResponseEntity<JwtTokenProvider.TokenResponse> login(@Valid @RequestBody Login login) {
@@ -50,6 +69,15 @@ class AuthController {
         }
     }
 
+    /**
+     * Tenant onboarding input.
+     *
+     * @param slug globally unique lowercase tenant slug
+     * @param tenantName tenant display name
+     * @param displayName first administrator's display name
+     * @param email first administrator's email
+     * @param password initial password of 12 to 128 characters
+     */
     record Registration(
             @NotBlank @Size(max = 63) @Pattern(regexp = "^[a-z0-9]+(-[a-z0-9]+)*$") String slug,
             @NotBlank @Size(max = 160) String tenantName,
@@ -57,6 +85,13 @@ class AuthController {
             @NotBlank @Email @Size(max = 320) String email,
             @NotBlank @Size(min = 12, max = 128) String password) {}
 
+    /**
+     * Anonymous tenant sign-in input.
+     *
+     * @param tenantId tenant used to scope the credential lookup
+     * @param email user email in the selected tenant
+     * @param password user password
+     */
     record Login(
             @NotNull UUID tenantId,
             @NotBlank @Email @Size(max = 320) String email,

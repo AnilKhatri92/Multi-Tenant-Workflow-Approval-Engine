@@ -10,7 +10,9 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Public, tenant-scoped read contract for the execution feature. */
+/**
+ * Exposes tenant-scoped definition reads to the execution feature in its existing transaction.
+ */
 @Service
 public class WorkflowRouting {
     private final WorkflowDefinitionRepository definitions;
@@ -26,6 +28,13 @@ public class WorkflowRouting {
         this.mapper = mapper;
     }
 
+    /**
+     * Verifies that a new instance can use the specified version.
+     *
+     * @param definitionId tenant-local definition version to check
+     * @throws ResponseStatusException with HTTP 404 if not visible or 409 if not published
+     * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is active
+     */
     @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
     public void requirePublished(UUID definitionId) {
         var definition = definitions.findByTenantIdAndId(TenantContext.requireTenantId(), definitionId)
@@ -35,6 +44,17 @@ public class WorkflowRouting {
         }
     }
 
+    /**
+     * Evaluates every ordered step, including nonmatches. It does not recheck publication
+     * status, allowing existing instances to use a pinned version.
+     *
+     * @param definitionId pinned definition version
+     * @param payload instance data used to evaluate conditions
+     * @return the routing results in step order
+     * @throws ResponseStatusException with HTTP 404 if the definition is not visible
+     * @throws IllegalArgumentException if a stored condition is invalid
+     * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is active
+     */
     @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
     public List<RoutingStep> plan(UUID definitionId, JsonNode payload) {
         UUID tenantId = TenantContext.requireTenantId();
@@ -48,6 +68,15 @@ public class WorkflowRouting {
                 .toList();
     }
 
+    /**
+     * Result of evaluating one configured step.
+     *
+     * @param id workflow step ID
+     * @param approverId configured primary approver
+     * @param slaHours SLA hours, or null if absent
+     * @param escalationApproverId alternate approver ID, or null if absent
+     * @param matches whether the step condition permits assignment
+     */
     public record RoutingStep(UUID id, UUID approverId, Integer slaHours, UUID escalationApproverId,
             boolean matches) {}
 }

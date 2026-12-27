@@ -5,6 +5,9 @@ import org.springframework.boot.actuate.health.Health;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
+/**
+ * Reports whether the runtime database connection has the expected row-level security boundaries.
+ */
 @Component("tenantIsolation")
 class TenantIsolationHealthIndicator extends AbstractHealthIndicator {
     private final JdbcTemplate jdbc;
@@ -13,6 +16,12 @@ class TenantIsolationHealthIndicator extends AbstractHealthIndicator {
         this.jdbc = jdbc;
     }
 
+    /**
+     * Checks active row-level security, table ownership and bypass roles, and the absence
+     * of a residual tenant setting on the probe connection.
+     *
+     * @param health health builder marked up or down
+     */
     @Override
     protected void doHealthCheck(Health.Builder health) {
         Boolean enforced = jdbc.queryForObject("""

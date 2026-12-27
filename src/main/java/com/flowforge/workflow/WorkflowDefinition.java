@@ -13,6 +13,9 @@ import java.time.Instant;
 import java.util.UUID;
 import lombok.Getter;
 
+/**
+ * Stores one tenant-local version of a workflow family, including its publication state.
+ */
 @Entity
 @Getter
 @Table(name = "workflow_definitions")
@@ -80,5 +83,11 @@ class WorkflowDefinition extends TenantScopedEntity {
         updatedAt = now;
     }
 
+    /**
+     * Composite identity of a workflow definition version.
+     *
+     * @param tenantId tenant key component
+     * @param id definition version key component
+     */
     record Key(UUID tenantId, UUID id) implements Serializable {}
 }

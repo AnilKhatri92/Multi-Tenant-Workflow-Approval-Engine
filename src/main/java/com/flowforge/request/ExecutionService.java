@@ -29,6 +29,10 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+/**
+ * Coordinates request execution inside tenant-scoped transactions. Task changes, before/after
+ * audit snapshots, and outbox writes commit or roll back together.
+ */
 @Service
 class ExecutionService {
     private final InstanceRepository instances;
@@ -55,6 +59,14 @@ class ExecutionService {
         this.events = events;
     }
 
+    /**
+     * Creates and audits a draft pinned to a published definition.
+     *
+     * @param input definition version and JSON object payload
+     * @param actor acting user's ID and audit metadata
+     * @return the new draft
+     * @throws ResponseStatusException with HTTP 400 for a non-object payload, 404 for a hidden definition, or 409 for an unpublished definition
+     */
     @PreAuthorize("hasRole('EMPLOYEE')")
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ExecutionDtos.InstanceView create(ExecutionDtos.CreateInstance input, Actor actor) {
@@ -71,6 +83,16 @@ class ExecutionService {
         return created;
     }
 
+    /**
+     * Locks the owned request, records submission and review, and routes until a step
+     * is assigned or the instance completes.
+     *
+     * @param id instance ID
+     * @param actor acting user's ID and audit metadata
+     * @return the state after initial routing
+     * @throws ResponseStatusException with HTTP 404 if the owned instance is not visible
+     * @throws InvalidStateTransitionException if submission is not allowed
+     */
     @PreAuthorize("hasRole('EMPLOYEE')")
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ExecutionDtos.InstanceView submit(UUID id, Actor actor) {
@@ -83,6 +105,15 @@ class ExecutionService {
         return mapper.instance(instance);
     }
 
+    /**
+     * Locks and cancels an owned instance in draft or submitted state.
+     *
+     * @param id instance ID
+     * @param actor acting user's ID and audit metadata
+     * @return the cancelled instance
+     * @throws ResponseStatusException with HTTP 404 if the owned instance is not visible
+     * @throws InvalidStateTransitionException if cancellation is not allowed
+     */
     @PreAuthorize("hasRole('EMPLOYEE')")
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ExecutionDtos.InstanceView cancel(UUID id, Actor actor) {
@@ -92,6 +123,18 @@ class ExecutionService {
         return mapper.instance(instance);
     }
 
+    /**
+     * Locks the parent instance before reloading the task, then verifies assignment and the
+     * expected optimistic version. Resolution is flushed before inserting any successor to
+     * preserve the one-pending-task constraint.
+     *
+     * @param id approval task ID
+     * @param input command, expected version, and optional delegate
+     * @param actor acting user's ID and audit metadata
+     * @return the acted-on task, not its successor
+     * @throws ResponseStatusException with HTTP 404 if hidden or unassigned, or 400 for invalid delegation arguments
+     * @throws InvalidStateTransitionException if stale or the task or instance cannot accept the action
+     */
     @PreAuthorize("hasRole('APPROVER')")
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ExecutionDtos.TaskView act(UUID id, ExecutionDtos.TaskAction input, Actor actor) {
@@ -139,6 +182,16 @@ class ExecutionService {
         return mapper.task(task);
     }
 
+    /**
+     * Closes an overdue first attempt and creates a replacement with a fresh SLA deadline.
+     * Both changes share the same transaction and are audited.
+     *
+     * @param id overdue task ID
+     * @param actor acting user's ID and audit metadata
+     * @return the replacement task
+     * @throws ResponseStatusException with HTTP 404 if hidden or 400 if the target approver is ineligible
+     * @throws InvalidStateTransitionException if the attempt cannot be escalated
+     */
     @PreAuthorize("hasRole('TENANT_ADMIN')")
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ExecutionDtos.TaskView escalate(UUID id, Actor actor) {
@@ -161,6 +214,16 @@ class ExecutionService {
         return mapper.task(addTask(tenantId, instance, step, alternate, 2, TaskStatus.PENDING, actor, now));
     }
 
+    /**
+     * Lists tenant instances, filtering by requester unless elevated access was established.
+     *
+     * @param actor requester ID used for owner-scoped access
+     * @param elevated whether the caller verified tenant admin or auditor access
+     * @param page zero-based page number
+     * @param size positive page capacity
+     * @return matching instances
+     * @throws IllegalArgumentException if page or size is invalid
+     */
     @PreAuthorize("hasAnyRole('EMPLOYEE', 'TENANT_ADMIN', 'AUDITOR')")
     @Transactional(readOnly = true)
     public ExecutionDtos.PageView<ExecutionDtos.InstanceView> list(UUID actor, boolean elevated, int page, int size) {
@@ -171,12 +234,30 @@ class ExecutionService {
         return ExecutionDtos.PageView.of(found.map(mapper::instance));
     }
 
+    /**
+     * Reads a tenant instance subject to caller-supplied ownership scope.
+     *
+     * @param id instance ID
+     * @param actor requester ID used for owner-scoped access
+     * @param elevated whether the caller verified tenant admin or auditor access
+     * @return the visible instance
+     * @throws ResponseStatusException with HTTP 404 if the instance is not visible
+     */
     @PreAuthorize("hasAnyRole('EMPLOYEE', 'TENANT_ADMIN', 'AUDITOR')")
     @Transactional(readOnly = true)
     public ExecutionDtos.InstanceView get(UUID id, UUID actor, boolean elevated) {
         return mapper.instance(visibleInstance(id, actor, elevated));
     }
 
+    /**
+     * Reads tasks for a visible instance ordered by configured step and attempt number.
+     *
+     * @param id instance ID
+     * @param actor requester ID used for owner-scoped access
+     * @param elevated whether the caller verified tenant admin or auditor access
+     * @return ordered task history
+     * @throws ResponseStatusException with HTTP 404 if the instance is not visible
+     */
     @PreAuthorize("hasAnyRole('EMPLOYEE', 'TENANT_ADMIN', 'AUDITOR')")
     @Transactional(readOnly = true)
     public List<ExecutionDtos.TaskView> history(UUID id, UUID actor, boolean elevated) {
@@ -192,6 +273,15 @@ class ExecutionService {
                 .map(mapper::task).toList();
     }
 
+    /**
+     * Lists assigned pending tasks ordered by due time, creation time, and ID.
+     *
+     * @param actor current assignee ID
+     * @param page zero-based page number
+     * @param size positive page capacity
+     * @return the matching task page
+     * @throws IllegalArgumentException if page or size is invalid
+     */
     @PreAuthorize("hasRole('APPROVER')")
     @Transactional(readOnly = true)
     public ExecutionDtos.PageView<ExecutionDtos.TaskView> inbox(UUID actor, int page, int size) {
@@ -200,6 +290,14 @@ class ExecutionService {
                 TenantContext.requireTenantId(), actor, TaskStatus.PENDING, paging).map(mapper::task));
     }
 
+    /**
+     * Reads an assigned task and its instance in one repeatable-read transaction.
+     *
+     * @param id task ID
+     * @param actor current assignee ID
+     * @return task and instance snapshots
+     * @throws ResponseStatusException with HTTP 404 if inaccessible or assigned to another user
+     */
     @PreAuthorize("hasRole('APPROVER')")
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ExecutionDtos.TaskDetail taskDetail(UUID id, UUID actor) {

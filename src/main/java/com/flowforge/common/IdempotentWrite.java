@@ -29,6 +29,10 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
+/**
+ * Provides 24-hour successful response replay for protected writes. Redis accelerates replay;
+ * an atomic PostgreSQL receipt prevents duplicate execution even after cache loss.
+ */
 @Service
 public class IdempotentWrite {
     private static final Logger LOG = LoggerFactory.getLogger(IdempotentWrite.class);
@@ -49,6 +53,21 @@ public class IdempotentWrite {
         this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
+    /**
+     * Replays a committed response or runs the write in a new read-committed transaction.
+     * A transaction lock serializes duplicates. Replay preserves the original status, body,
+     * location when present, and trace header.
+     *
+     * @param route canonical operation identifier, including any resource ID
+     * @param actor authenticated actor ID used to scope the key
+     * @param key validated client key
+     * @param input request data fingerprinted via application JSON serialization
+     * @param target servlet response receiving the original trace header
+     * @param write callback returning a successful response and joining the receipt transaction
+     * @return the serialized original or replayed response
+     * @throws ResponseStatusException with HTTP 409 if the key was committed with a different fingerprint
+     * @throws IllegalStateException if serialization fails or the callback returns a non-success response
+     */
     public ResponseEntity<byte[]> execute(String route, UUID actor, String key, Object input, HttpServletResponse target,
             Supplier<? extends ResponseEntity<?>> write) {
         UUID tenant = TenantContext.requireTenantId();

@@ -4,12 +4,24 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeType;
 import java.util.regex.Pattern;
 
+/**
+ * Validates and evaluates declarative, scalar workflow step conditions.
+ */
 final class WorkflowCondition {
     private static final Pattern FIELD_PATH =
             Pattern.compile("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*");
 
     private WorkflowCondition() {}
 
+    /**
+     * Evaluates the condition against the payload without coercing mismatched types.
+     * Missing fields never match, even for inequality; a null rule is unconditional.
+     *
+     * @param condition optional step rule
+     * @param payload request JSON used for dot-separated field lookup
+     * @return whether this condition matches
+     * @throws IllegalArgumentException if the condition is invalid
+     */
     static boolean matches(JsonNode condition, JsonNode payload) {
         if (condition == null || condition.isNull()) {
             return true;
@@ -38,6 +50,12 @@ final class WorkflowCondition {
         };
     }
 
+    /**
+     * Checks rule structure, field syntax, operator and value type, and JSONB numeric bounds.
+     *
+     * @param condition optional rule to validate
+     * @throws IllegalArgumentException if the rule is malformed or unsupported
+     */
     static void validate(JsonNode condition) {
         if (condition == null || condition.isNull()) {
             return;

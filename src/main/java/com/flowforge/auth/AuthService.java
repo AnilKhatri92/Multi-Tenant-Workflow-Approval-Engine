@@ -11,6 +11,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Owns onboarding and credential validation within the tenant context selected by the auth controller.
+ */
 @Service
 class AuthService {
     private final JdbcTemplate jdbc;
@@ -30,6 +33,13 @@ class AuthService {
         this.dummyHash = passwords.encode(UUID.randomUUID().toString());
     }
 
+    /**
+     * Persists the tenant, initial administrator, and role assignments in one transaction.
+     *
+     * @param registration onboarding data for the bound tenant
+     * @return the initial administrator's access token
+     * @throws TenantProvisioning.TenantSlugTakenException if the tenant slug is already in use
+     */
     @Transactional
     public JwtTokenProvider.TokenResponse register(AuthController.Registration registration) {
         UUID tenantId = TenantContext.requireTenantId();
@@ -51,6 +61,14 @@ class AuthService {
         return tokens.issue(tenantId, userId, email, List.of(RoleName.TENANT_ADMIN));
     }
 
+    /**
+     * Verifies credentials and loads current roles in a read-only tenant transaction.
+     *
+     * @param email account email, normalized for lookup
+     * @param password password to verify
+     * @return access token with the account's current roles
+     * @throws InvalidCredentials if the password is invalid or the user is absent, disabled, or has no roles
+     */
     @Transactional(readOnly = true)
     public JwtTokenProvider.TokenResponse login(String email, String password) {
         UUID tenantId = TenantContext.requireTenantId();
@@ -78,5 +96,9 @@ class AuthService {
         return email.toLowerCase(Locale.ROOT);
     }
 
+    /**
+     * Rejects an invalid or ineligible sign-in without disclosing which check failed.
+     * The login controller converts it to HTTP 401 Unauthorized.
+     */
     static final class InvalidCredentials extends RuntimeException {}
 }

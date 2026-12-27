@@ -14,6 +14,9 @@ import lombok.Getter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+/**
+ * Stores one ordered step within a definition version, including its JSONB condition and SLA.
+ */
 @Entity
 @Getter
 @Table(name = "workflow_steps")
@@ -66,5 +69,11 @@ class WorkflowStep extends TenantScopedEntity {
         this.updatedAt = now;
     }
 
+    /**
+     * Composite identity of a workflow step.
+     *
+     * @param tenantId tenant key component
+     * @param id step key component
+     */
     record Key(UUID tenantId, UUID id) implements Serializable {}
 }

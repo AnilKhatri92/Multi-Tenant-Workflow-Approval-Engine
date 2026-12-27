@@ -10,6 +10,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Exposes tenant-scoped approver eligibility to other modules without exposing auth repositories.
+ */
 @Service
 public class ApproverDirectory {
     private final NamedParameterJdbcTemplate jdbc;
@@ -18,6 +21,13 @@ public class ApproverDirectory {
         this.jdbc = jdbc;
     }
 
+    /**
+     * Uses the caller's transaction to check for enabled users with the {@code APPROVER} role.
+     *
+     * @param candidates user IDs to test
+     * @return eligible IDs from the active tenant; empty if none qualify
+     * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is active
+     */
     @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
     public Set<UUID> findEnabledApprovers(Set<UUID> candidates) {
         if (candidates.isEmpty()) {

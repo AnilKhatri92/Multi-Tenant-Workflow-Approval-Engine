@@ -23,6 +23,10 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+/**
+ * Manages tenant-local users and role assignments for tenant administrators.
+ * Changes do not revoke previously issued tokens.
+ */
 @Service
 @PreAuthorize("hasRole('TENANT_ADMIN')")
 class TenantUserAdmin {
@@ -41,6 +45,14 @@ class TenantUserAdmin {
         this.passwords = passwords;
     }
 
+    /**
+     * Creates an enabled user and assigns roles within one transaction.
+     *
+     * @param input user data and initial roles
+     * @return the stored user without credentials
+     * @throws ResponseStatusException with HTTP 409 if the tenant already has the email
+     * @throws IllegalStateException if a requested tenant role is not configured
+     */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public View create(NewUser input) {
         UUID tenant = TenantContext.requireTenantId();
@@ -57,6 +69,16 @@ class TenantUserAdmin {
         return load(tenant, id);
     }
 
+    /**
+     * Replaces profile and role settings under a tenant-scoped transaction lock.
+     * The last enabled administrator cannot lose access through this operation.
+     *
+     * @param id tenant-local user ID
+     * @param input replacement fields
+     * @return the updated user
+     * @throws ResponseStatusException with HTTP 404 if not visible or 409 if the last enabled admin would be lost
+     * @throws IllegalStateException if a requested tenant role is not configured
+     */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public View update(UUID id, UpdateUser input) {
         UUID tenant = TenantContext.requireTenantId();
@@ -88,11 +110,26 @@ class TenantUserAdmin {
         return load(tenant, id);
     }
 
+    /**
+     * Reads one user in the active tenant.
+     *
+     * @param id user ID
+     * @return the user without credentials
+     * @throws ResponseStatusException with HTTP 404 if the user is not visible
+     */
     @Transactional(readOnly = true)
     public View get(UUID id) {
         return load(TenantContext.requireTenantId(), id);
     }
 
+    /**
+     * Lists tenant users ordered by normalized email and ID.
+     *
+     * @param page zero-based page number
+     * @param size positive page capacity
+     * @return users in the requested page
+     * @throws IllegalArgumentException if page or size is invalid
+     */
     @Transactional(readOnly = true)
     public List<View> list(int page, int size) {
         var paging = PageRequest.of(page, size);
@@ -128,13 +165,37 @@ class TenantUserAdmin {
         }
     }
 
+    /**
+     * Input for provisioning a user.
+     *
+     * @param email tenant-local email
+     * @param displayName user display name
+     * @param password initial password of 12 to 128 characters
+     * @param roles nonempty initial set of tenant roles
+     */
     record NewUser(@NotBlank @Email @Size(max = 320) String email,
             @NotBlank @Size(max = 160) String displayName,
             @NotBlank @Size(min = 12, max = 128) String password,
             @NotEmpty Set<@NotNull RoleName> roles) {}
 
+    /**
+     * Replacement settings for a tenant user.
+     *
+     * @param displayName replacement display name
+     * @param enabled whether the user may sign in
+     * @param roles nonempty replacement role set
+     */
     record UpdateUser(@NotBlank @Size(max = 160) String displayName,
             @NotNull Boolean enabled, @NotEmpty Set<@NotNull RoleName> roles) {}
 
+    /**
+     * Tenant user response without credentials.
+     *
+     * @param id user ID
+     * @param email stored email
+     * @param displayName stored display name
+     * @param enabled whether the account may sign in
+     * @param roles assigned tenant roles
+     */
     record View(UUID id, String email, String displayName, boolean enabled, List<RoleName> roles) {}
 }

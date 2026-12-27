@@ -16,6 +16,9 @@ import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.vendor.HibernateJpaDialect;
 import org.springframework.transaction.TransactionDefinition;
 
+/**
+ * Configures persistence JSON mapping and installs tenant scoping at the JPA transaction boundary.
+ */
 @Configuration(proxyBeanMethods = false)
 class TenantPersistenceConfig {
     @Bean
@@ -27,6 +30,9 @@ class TenantPersistenceConfig {
     @Bean
     JpaTransactionManager transactionManager(EntityManagerFactory factory, DataSource dataSource) {
         JpaTransactionManager manager = new JpaTransactionManager(factory) {
+            /**
+             * Installs the tenant dialect after the transaction manager discovers the factory defaults.
+             */
             @Override
             public void afterPropertiesSet() {
                 super.afterPropertiesSet();
@@ -39,6 +45,16 @@ class TenantPersistenceConfig {
     }
 
     private static final class TenantHibernateDialect extends HibernateJpaDialect {
+        /**
+         * Starts the transaction, sets the tenant on its JDBC connection with a transaction-local
+         * PostgreSQL setting, and enables the Hibernate filter before domain queries run.
+         *
+         * @param entityManager entity manager for the transaction
+         * @param definition requested transaction attributes
+         * @return Spring's cleanup data
+         * @throws SQLException if transaction preparation fails with a SQL error
+         * @throws NullPointerException if no tenant is bound
+         */
         @Override
         public Object beginTransaction(EntityManager entityManager, TransactionDefinition definition)
                 throws SQLException {

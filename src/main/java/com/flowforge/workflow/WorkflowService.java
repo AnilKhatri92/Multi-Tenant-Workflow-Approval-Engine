@@ -19,6 +19,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.web.server.ResponseStatusException;
 
+/**
+ * Manages tenant-admin definition changes. A transaction-scoped family lock serializes writes
+ * for each workflow key; affected published snapshots are evicted after commit.
+ */
 @Service
 @PreAuthorize("hasRole('TENANT_ADMIN')")
 class WorkflowService {
@@ -42,6 +46,14 @@ class WorkflowService {
         this.events = events;
     }
 
+    /**
+     * Creates version one under the family lock after checking the supplied steps.
+     *
+     * @param input workflow key and initial draft
+     * @param actor creator's user ID
+     * @return the initial draft
+     * @throws ResponseStatusException with HTTP 409 if the family exists or 400 if the steps are invalid
+     */
     @Transactional
     public WorkflowDtos.WorkflowView create(WorkflowDtos.CreateWorkflow input, UUID actor) {
         UUID tenantId = TenantContext.requireTenantId();
@@ -54,6 +66,14 @@ class WorkflowService {
         return createDraft(tenantId, input.workflowKey(), 1, input.draft(), actor);
     }
 
+    /**
+     * Replaces a draft's editable fields and steps in one transaction.
+     *
+     * @param id draft version ID
+     * @param input replacement content
+     * @return the updated draft
+     * @throws ResponseStatusException with HTTP 404 if hidden, 409 if not a draft, or 400 if the steps are invalid
+     */
     @Transactional
     public WorkflowDtos.WorkflowView update(UUID id, WorkflowDtos.DraftInput input) {
         UUID tenantId = TenantContext.requireTenantId();
@@ -66,6 +86,14 @@ class WorkflowService {
         return mapper.toView(draft, insertSteps(tenantId, id, input.steps(), now));
     }
 
+    /**
+     * Copies the selected version into the next draft without running publication validation.
+     *
+     * @param id source definition version ID
+     * @param actor creator's user ID
+     * @return the newly allocated draft
+     * @throws ResponseStatusException with HTTP 404 if the source is hidden or 409 if version numbers are exhausted
+     */
     @Transactional
     public WorkflowDtos.WorkflowView version(UUID id, UUID actor) {
         UUID tenantId = TenantContext.requireTenantId();
@@ -83,6 +111,14 @@ class WorkflowService {
         return created;
     }
 
+    /**
+     * Validates steps and approver eligibility, archives the previous active version,
+     * and promotes the draft in the same transaction.
+     *
+     * @param id draft version ID
+     * @return the published version
+     * @throws ResponseStatusException with HTTP 404 if hidden, 409 for invalid state or version ordering, or 400 for invalid steps
+     */
     @Transactional
     public WorkflowDtos.WorkflowView publish(UUID id) {
         UUID tenantId = TenantContext.requireTenantId();
@@ -106,6 +142,13 @@ class WorkflowService {
         return mapper.toView(draft, ordered);
     }
 
+    /**
+     * Reads a definition and consults the published snapshot cache only after the database lookup.
+     *
+     * @param id definition version ID
+     * @return the definition and ordered steps
+     * @throws ResponseStatusException with HTTP 404 if the definition is not visible
+     */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public WorkflowDtos.WorkflowView get(UUID id) {
         UUID tenantId = TenantContext.requireTenantId();
@@ -113,6 +156,14 @@ class WorkflowService {
         return cache.get(tenantId, definition, () -> mapper.toView(definition, loadSteps(tenantId, id)));
     }
 
+    /**
+     * Reads a page of tenant definitions and their steps in a repeatable-read transaction.
+     *
+     * @param page zero-based page number
+     * @param size positive page capacity
+     * @return matching definition versions
+     * @throws IllegalArgumentException if page or size is invalid
+     */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public WorkflowDtos.WorkflowPage list(int page, int size) {
         UUID tenantId = TenantContext.requireTenantId();
