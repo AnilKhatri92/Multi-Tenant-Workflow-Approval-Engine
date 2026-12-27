@@ -1,8 +1,8 @@
 # FlowForge
 
-FlowForge is a multi-tenant workflow and approval engine. Phases 1 and 2 provide
-the schema, tenant isolation, authentication, and local runtime. Workflow
-definition and execution APIs are not yet implemented.
+FlowForge is a multi-tenant workflow and approval engine. Phases 1–3 provide the
+schema, tenant isolation, authentication, local runtime, and workflow definition
+APIs. Workflow execution is not yet implemented.
 
 ## Run locally
 
@@ -43,6 +43,51 @@ Both return `accessToken`, `tokenType`, `expiresIn` (seconds), `tenantId`, and
 `userId`. Retain the registration response's tenant UUID for login. Send
 `Authorization: Bearer <accessToken>` on authenticated routes. Swagger UI is at
 `/swagger-ui/index.html`.
+
+## Workflow definition API
+
+Send a `TENANT_ADMIN` bearer token. Each workflow version has its own UUID.
+
+| Method and path | Behavior |
+| --- | --- |
+| `POST /api/v1/workflows` | Create draft version 1 with a unique tenant-local key; returns 201 |
+| `PUT /api/v1/workflows/{id}` | Replace a draft's editable fields and ordered steps |
+| `POST /api/v1/workflows/{id}/versions` | Clone the selected version as the next draft; returns 201 |
+| `POST /api/v1/workflows/{id}/publish` | Publish a valid draft and archive the previously published version atomically |
+| `GET /api/v1/workflows/{id}` | Read one version with its ordered steps |
+| `GET /api/v1/workflows?page=0&size=20` | List tenant workflow versions, including drafts and archived versions |
+
+Creation takes `workflowKey` and a nested `draft` object; replacement takes the
+`draft` object directly. The example assumes the given UUID already belongs to
+an enabled user with the `APPROVER` role in the authenticated tenant. Registration
+creates a tenant admin, not an approver; this phase does not expose a user
+administration API.
+
+```json
+{
+  "workflowKey": "expense-claim",
+  "draft": {
+    "name": "Expense claim",
+    "steps": [
+      {
+        "stepOrder": 1,
+        "name": "Finance review",
+        "approverId": "f5a20534-688e-4fd2-98d5-dac42445ea87",
+        "slaHours": 24,
+        "condition": {"field": "amount", "operator": "GT", "value": 50000}
+      }
+    ]
+  }
+}
+```
+
+An omitted or null condition means the step is unconditional. Conditions use
+dot-separated field names, numeric comparisons (`GT`, `GTE`, `LT`, `LTE`) or
+scalar equality/inequality (`EQ`, `NE`). An optional `escalationApproverId` must
+name a different enabled approver and requires `slaHours`. Drafts can have empty
+or noncontiguous steps; publication requires at least one step, numbered
+consecutively from 1. Published and archived versions cannot be edited, and a
+draft older than the active version cannot replace it.
 
 ## Package structure
 
@@ -88,10 +133,10 @@ erDiagram
   enables and forces RLS on all nine tables. The tenant registry is keyed by its
   own UUID; tenant-owned rows use composite keys and foreign keys with the tenant
   UUID first. A task's step and instance must reference the same definition version.
-- The database allows one published version per tenant and workflow key. Publish
-  will archive the previous active version in the same transaction. Existing
-  instances stay pinned to their original version. The workflow service will
-  enforce draft-only edits, contiguous steps, and rule validation.
+- The database allows one published version per tenant and workflow key. Publishing
+  archives the previous active version in the same transaction. The schema pins
+  instances to their original version, and the workflow service enforces draft-only
+  edits, contiguous steps, and valid conditions at publication.
 - One pending task per instance enforces sequential routing. A skipped step gets
   a resolved `SKIPPED` row. Escalation can resolve the current task and insert a
   new attempt; delegation updates the current assignee. The execution service

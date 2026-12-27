@@ -1,11 +1,15 @@
 package com.flowforge.tenant;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.sql.SQLException;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.hibernate.Session;
+import org.hibernate.cfg.MappingSettings;
+import org.hibernate.type.format.jackson.JacksonJsonFormatMapper;
+import org.springframework.boot.autoconfigure.orm.jpa.HibernatePropertiesCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.orm.jpa.JpaTransactionManager;
@@ -14,6 +18,12 @@ import org.springframework.transaction.TransactionDefinition;
 
 @Configuration(proxyBeanMethods = false)
 class TenantPersistenceConfig {
+    @Bean
+    HibernatePropertiesCustomizer jsonFormatMapper(ObjectMapper objectMapper) {
+        return properties -> properties.put(MappingSettings.JSON_FORMAT_MAPPER,
+                new JacksonJsonFormatMapper(objectMapper));
+    }
+
     @Bean
     JpaTransactionManager transactionManager(EntityManagerFactory factory, DataSource dataSource) {
         JpaTransactionManager manager = new JpaTransactionManager(factory) {
