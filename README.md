@@ -1,8 +1,8 @@
 # FlowForge
 
-FlowForge is a multi-tenant workflow and approval engine. Phases 1–3 provide the
-schema, tenant isolation, authentication, local runtime, and workflow definition
-APIs. Workflow execution is not yet implemented.
+FlowForge is a multi-tenant workflow and approval engine. Phases 1–4 provide the
+schema, tenant isolation, authentication, workflow definitions, request execution,
+and audit history.
 
 ## Run locally
 
@@ -89,6 +89,31 @@ or noncontiguous steps; publication requires at least one step, numbered
 consecutively from 1. Published and archived versions cannot be edited, and a
 draft older than the active version cannot replace it.
 
+## Request execution
+
+| Role | Method and path | Behavior |
+| --- | --- | --- |
+| Employee | `POST /api/v1/instances` | Create a draft from a published version; body: `{"workflowDefinitionId":"<uuid>","payload":{"amount":50001}}` |
+| Employee | `POST /api/v1/instances/{id}/submit` | Submit an owned draft and route to the first matching step |
+| Employee | `POST /api/v1/instances/{id}/cancel` | Cancel an owned draft or submitted instance that has not entered review |
+| Employee, tenant admin, auditor | `GET /api/v1/instances`, `GET /api/v1/instances/{id}`, `GET /api/v1/instances/{id}/tasks` | Read own instances as an employee, or any tenant instance as a tenant admin or auditor |
+| Approver | `GET /api/v1/tasks/inbox`, `GET /api/v1/tasks/{id}` | List assigned pending tasks or view an assigned task and its request |
+| Approver | `POST /api/v1/tasks/{id}/action` | Act on an assigned task; body: `{"action":"APPROVE","version":0}` |
+| Tenant admin | `POST /api/v1/tasks/{id}/escalate` | Escalate an overdue first attempt to the step's configured alternate |
+| Auditor | `GET /api/v1/audit-logs?after=0&limit=50`, `GET /api/v1/audit-logs/integrity` | Read append-only entries by sequence or check their chain |
+
+Task actions are `APPROVE`, `REJECT`, `RETURN`, and `DELEGATE`. Send the current
+task version on every action; delegation also requires `delegateTo`, the UUID of
+another enabled approver in the same tenant. Delegation preserves the original due
+time. Escalation replaces the original task with a new attempt and starts a fresh
+SLA window. `RETURNED` is terminal for the instance. `Idempotency-Key` enforcement
+is scheduled for Phase 5.
+
+Instances stay pinned to the workflow version selected at creation. Routing
+records false conditions as `SKIPPED` and continues until it assigns a task or
+finishes the workflow. Missing fields and mismatched types never match, including
+`NE`; numeric comparisons use decimal values rather than string coercion.
+
 ## Package structure
 
 ```text
@@ -144,10 +169,12 @@ erDiagram
   payloads are evaluated on rows already selected by tenant and ID, so there is
   no speculative GIN index.
 - Audit rows store snapshots and per-tenant sequence and digest fields. The audit
-  writer will serialize appends per tenant and compute the chain in the same
+  writer serializes appends per tenant and computes the SHA-256 chain in the same
   transaction as the business change. UPDATE, DELETE and TRUNCATE are blocked by
-  triggers; independent digest checkpoints are needed to detect truncation by a
-  privileged operator who can disable those triggers.
+  triggers. The integrity endpoint reports `firstInvalidSequence: null` for a valid
+  chain; independent checkpoints are needed to detect a privileged operator
+  replacing the entire chain or deleting its tail. Task assignment and completion
+  events write to the transactional outbox; external delivery is not configured.
 
 ## Build and database contract
 

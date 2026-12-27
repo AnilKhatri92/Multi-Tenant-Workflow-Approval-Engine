@@ -1,6 +1,7 @@
 package com.flowforge.workflow;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeType;
 import java.util.regex.Pattern;
 
 final class WorkflowCondition {
@@ -8,6 +9,34 @@ final class WorkflowCondition {
             Pattern.compile("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*");
 
     private WorkflowCondition() {}
+
+    static boolean matches(JsonNode condition, JsonNode payload) {
+        if (condition == null || condition.isNull()) {
+            return true;
+        }
+        validate(condition);
+        JsonNode actual = payload;
+        for (String segment : condition.get("field").textValue().split("\\.")) {
+            actual = actual.path(segment);
+        }
+        JsonNode expected = condition.get("value");
+        // Missing fields or mismatched types never match, including NE.
+        if (actual.isMissingNode() || actual.getNodeType() != expected.getNodeType()) {
+            return false;
+        }
+        int comparison = actual.getNodeType() == JsonNodeType.NUMBER
+                ? actual.decimalValue().compareTo(expected.decimalValue()) : 0;
+        boolean equal = actual.isNumber() ? comparison == 0 : actual.equals(expected);
+        return switch (condition.get("operator").textValue()) {
+            case "EQ" -> equal;
+            case "NE" -> !equal;
+            case "GT" -> comparison > 0;
+            case "GTE" -> comparison >= 0;
+            case "LT" -> comparison < 0;
+            case "LTE" -> comparison <= 0;
+            default -> throw new IllegalArgumentException("Unsupported condition operator");
+        };
+    }
 
     static void validate(JsonNode condition) {
         if (condition == null || condition.isNull()) {
