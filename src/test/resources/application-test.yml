@@ -1,9 +1,0 @@
-# Test infrastructure supplies JDBC and Redis connection properties.
-flowforge:
-  jwt:
-    algorithm: HS256
-    issuer: flowforge-test
-    audience: flowforge-test-api
-    secret-base64: dGVzdC1vbmx5LWZsb3dmb3JnZS1qd3Qtc2lnbmluZy1rZXk=
-  cors:
-    origins: http://localhost:3000
