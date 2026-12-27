@@ -15,10 +15,15 @@ import org.springframework.web.server.ResponseStatusException;
 public class WorkflowRouting {
     private final WorkflowDefinitionRepository definitions;
     private final WorkflowStepRepository steps;
+    private final PublishedWorkflowCache cache;
+    private final WorkflowMapper mapper;
 
-    WorkflowRouting(WorkflowDefinitionRepository definitions, WorkflowStepRepository steps) {
+    WorkflowRouting(WorkflowDefinitionRepository definitions, WorkflowStepRepository steps,
+            PublishedWorkflowCache cache, WorkflowMapper mapper) {
         this.definitions = definitions;
         this.steps = steps;
+        this.cache = cache;
+        this.mapper = mapper;
     }
 
     @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
@@ -32,9 +37,14 @@ public class WorkflowRouting {
 
     @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
     public List<RoutingStep> plan(UUID definitionId, JsonNode payload) {
-        return steps.findByTenantIdAndWorkflowDefinitionIdOrderByStepOrder(TenantContext.requireTenantId(), definitionId)
-                .stream().map(step -> new RoutingStep(step.getId(), step.getApproverId(), step.getSlaHours(),
-                        step.getEscalationApproverId(), WorkflowCondition.matches(step.getCondition(), payload)))
+        UUID tenantId = TenantContext.requireTenantId();
+        var definition = definitions.findByTenantIdAndId(tenantId, definitionId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workflow version not found"));
+        var view = cache.get(tenantId, definition, () -> mapper.toView(definition,
+                steps.findByTenantIdAndWorkflowDefinitionIdOrderByStepOrder(tenantId, definitionId)));
+        return view.steps().stream()
+                .map(step -> new RoutingStep(step.id(), step.approverId(), step.slaHours(),
+                        step.escalationApproverId(), WorkflowCondition.matches(step.condition(), payload)))
                 .toList();
     }
 

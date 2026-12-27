@@ -29,7 +29,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @SecurityScheme(name = "bearerAuth", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT")
 class SecurityConfig {
     @Bean
-    SecurityFilterChain apiSecurity(HttpSecurity http, UrlBasedCorsConfigurationSource cors) throws Exception {
+    SecurityFilterChain apiSecurity(HttpSecurity http, UrlBasedCorsConfigurationSource cors,
+            SecurityProblems problems) throws Exception {
         var authorities = new JwtGrantedAuthoritiesConverter();
         authorities.setAuthoritiesClaimName("roles");
         authorities.setAuthorityPrefix("ROLE_");
@@ -49,7 +50,10 @@ class SecurityConfig {
                         .requestMatchers("/actuator/prometheus").hasRole("TENANT_ADMIN")
                         .anyRequest().authenticated())
                 // Spring Security supplies JWT authentication via this bearer filter.
-                .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtConverter)))
+                .oauth2ResourceServer(oauth -> oauth
+                        .authenticationEntryPoint(problems).accessDeniedHandler(problems)
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtConverter)))
+                .exceptionHandling(errors -> errors.authenticationEntryPoint(problems).accessDeniedHandler(problems))
                 .addFilterBefore(new MdcLoggingFilter(), SecurityContextHolderFilter.class)
                 .addFilterAfter(new TenantFilter(), BearerTokenAuthenticationFilter.class)
                 .httpBasic(AbstractHttpConfigurer::disable)

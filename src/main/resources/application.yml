@@ -22,6 +22,9 @@ spring:
       hibernate.jdbc.time_zone: UTC
   data:
     redis:
+      database: ${FLOWFORGE_REDIS_DATABASE:0}
+      repositories:
+        enabled: false
       host: ${FLOWFORGE_REDIS_HOST:localhost}
       port: ${FLOWFORGE_REDIS_PORT:6379}
       password: ${FLOWFORGE_REDIS_PASSWORD:}
@@ -42,7 +45,7 @@ management:
         enabled: true
       group:
         readiness:
-          include: readinessState,db,redis
+          include: readinessState,db,redis,tenantIsolation
 flowforge:
   cors:
     origins: ${FLOWFORGE_CORS_ORIGINS:}

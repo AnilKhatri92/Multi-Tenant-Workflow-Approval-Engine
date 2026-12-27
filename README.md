@@ -1,8 +1,8 @@
 # FlowForge
 
-FlowForge is a multi-tenant workflow and approval engine. Phases 1–4 provide the
-schema, tenant isolation, authentication, workflow definitions, request execution,
-and audit history.
+FlowForge is a multi-tenant workflow and approval engine with tenant isolation,
+versioned workflows, conditional approvals, idempotent writes, and append-only
+audit history.
 
 ## Run locally
 
@@ -44,6 +44,14 @@ Both return `accessToken`, `tokenType`, `expiresIn` (seconds), `tenantId`, and
 `Authorization: Bearer <accessToken>` on authenticated routes. Swagger UI is at
 `/swagger-ui/index.html`.
 
+Tenant admins can provision users with `POST /api/v1/users` (email, displayName,
+password, and a nonempty roles array), list or read them with
+`GET /api/v1/users` or `GET /api/v1/users/{id}`, and replace display name, role
+assignments, and enabled status with `PUT /api/v1/users/{id}`. The API cannot
+disable or remove the last enabled administrator. Role and enabled-status changes
+affect new logins; previously issued stateless access tokens retain their claims
+until expiry.
+
 ## Workflow definition API
 
 Send a `TENANT_ADMIN` bearer token. Each workflow version has its own UUID.
@@ -60,8 +68,7 @@ Send a `TENANT_ADMIN` bearer token. Each workflow version has its own UUID.
 Creation takes `workflowKey` and a nested `draft` object; replacement takes the
 `draft` object directly. The example assumes the given UUID already belongs to
 an enabled user with the `APPROVER` role in the authenticated tenant. Registration
-creates a tenant admin, not an approver; this phase does not expose a user
-administration API.
+creates a tenant admin, who can provision approvers through the user API.
 
 ```json
 {
@@ -106,8 +113,16 @@ Task actions are `APPROVE`, `REJECT`, `RETURN`, and `DELEGATE`. Send the current
 task version on every action; delegation also requires `delegateTo`, the UUID of
 another enabled approver in the same tenant. Delegation preserves the original due
 time. Escalation replaces the original task with a new attempt and starts a fresh
-SLA window. `RETURNED` is terminal for the instance. `Idempotency-Key` enforcement
-is scheduled for Phase 5.
+SLA window. `RETURNED` is terminal for the instance.
+
+Send an `Idempotency-Key` on both instance creation and task actions. Generate a
+different key for each intended write, and reuse it with the same body when
+retrying that write. Within 24 hours, FlowForge replays the successful response
+(including its status, exact body, and original Location and trace headers).
+Reusing the key for a different body in the same tenant, actor, and route scope
+returns `409`. Redis accelerates replay; a PostgreSQL receipt commits atomically
+with the write, so a Redis outage or restart cannot repeat a committed operation.
+Expired receipts are pruned in bounded batches on subsequent writes by that tenant.
 
 Instances stay pinned to the workflow version selected at creation. Routing
 records false conditions as `SKIPPED` and continues until it assigns a task or
@@ -181,6 +196,24 @@ erDiagram
 Run `mvn verify` with JDK 21. The [Maven configuration](pom.xml) pins versions
 through Spring Boot 3.4.13 dependency management and explicit versions for
 dependencies outside that BOM.
+
+The [integration suite](src/test/java/com/flowforge/FlowForgeIntegrationTest.java)
+starts PostgreSQL 16 and Redis 7 using Testcontainers when Docker is available.
+It checks cross-tenant access, concurrent approvals, exact retry replay (including
+after cache eviction), threshold routing, workflow cache eviction, and API and
+health response contracts. To use disposable local infrastructure instead, pass
+`-Dflowforge.it.jdbc-url=<jdbc-url>` and `-Dflowforge.it.redis-port=<port>`. Prepare
+the roles using [the test bootstrap script](src/test/resources/db/test-init.sql)
+and supply the bootstrap connection via `flowforge.it.owner` and
+`flowforge.it.owner-password` if needed. The other optional system properties are
+`flowforge.it.app-password`, `flowforge.it.migration-password`, and
+`flowforge.it.redis-database`.
+
+API errors use `application/problem+json` with a trace ID, also returned in the
+`X-Trace-Id` header. Console logs are JSON with trace, tenant and user context
+when available. Liveness does not depend on external services. Readiness checks
+PostgreSQL, Redis, and active row-level security for the application connection.
+`/actuator/prometheus` requires a tenant-admin bearer token.
 
 Use separate Flyway and API database roles. The API role must not own the schema
 or tables, inherit ownership privileges, or have `SUPERUSER` or `BYPASSRLS`.

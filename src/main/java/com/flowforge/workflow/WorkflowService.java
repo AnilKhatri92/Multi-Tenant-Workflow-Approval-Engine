@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
@@ -26,14 +27,19 @@ class WorkflowService {
     private final EntityManager entities;
     private final ApproverDirectory directory;
     private final WorkflowMapper mapper;
+    private final PublishedWorkflowCache cache;
+    private final ApplicationEventPublisher events;
 
     WorkflowService(WorkflowDefinitionRepository definitions, WorkflowStepRepository steps,
-            EntityManager entities, ApproverDirectory directory, WorkflowMapper mapper) {
+            EntityManager entities, ApproverDirectory directory, WorkflowMapper mapper,
+            PublishedWorkflowCache cache, ApplicationEventPublisher events) {
         this.definitions = definitions;
         this.steps = steps;
         this.entities = entities;
         this.directory = directory;
         this.mapper = mapper;
+        this.cache = cache;
+        this.events = events;
     }
 
     @Transactional
@@ -71,7 +77,10 @@ class WorkflowService {
         }
         var draft = new WorkflowDtos.DraftInput(source.name, source.description,
                 loadSteps(tenantId, id).stream().map(mapper::toInput).toList());
-        return createDraft(tenantId, source.workflowKey, latest + 1, draft, actor);
+        var created = createDraft(tenantId, source.workflowKey, latest + 1, draft, actor);
+        events.publishEvent(new PublishedWorkflowCache.Changed(tenantId, source.id));
+        events.publishEvent(new PublishedWorkflowCache.Changed(tenantId, created.id()));
+        return created;
     }
 
     @Transactional
@@ -90,15 +99,18 @@ class WorkflowService {
                     active.archive(now);
                     // Release the partial unique index entry before promoting the draft.
                     definitions.flush();
+                    events.publishEvent(new PublishedWorkflowCache.Changed(tenantId, active.id));
                 });
         draft.publish(now);
+        events.publishEvent(new PublishedWorkflowCache.Changed(tenantId, draft.id));
         return mapper.toView(draft, ordered);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public WorkflowDtos.WorkflowView get(UUID id) {
         UUID tenantId = TenantContext.requireTenantId();
-        return mapper.toView(load(tenantId, id), loadSteps(tenantId, id));
+        var definition = load(tenantId, id);
+        return cache.get(tenantId, definition, () -> mapper.toView(definition, loadSteps(tenantId, id)));
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
